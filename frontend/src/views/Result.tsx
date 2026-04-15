@@ -1,13 +1,16 @@
 import { Button, Affix, Menu, Card, Collapse, Divider, List, Space, InputNumber, Descriptions, FloatButton } from "antd"
 import { useNavigate } from "react-router-dom"
-import { useRef } from "react";
+import { useRef, useState, useEffect } from "react";
 import { TripPlan } from "../types"
 import { XMarkdown } from '@ant-design/x-markdown';
+import AMapLoader from '@amap/amap-jsapi-loader';
+import { getAMap } from "../services/amap";
 import '../assets/styles/Result.css';
 
+let map: any = null
 export default function Result() {
 
-    const activeSection = useRef<string | null>(null)
+    const [activeSection, setActiveSection] = useState<string | null>(null)
 
     console.log('Rendering Result component...')
     const data = sessionStorage.getItem('tripPlan')
@@ -17,6 +20,94 @@ export default function Result() {
         console.log('Retrieved trip plan from sessionStorage: ', tripPlan)
     }
 
+    //添加景点标记
+    const addAttractionMarkers = (AMap: any) => {
+        if (!tripPlan) return
+
+        const markers: any[] = []
+        const allAttractions: any[] = []
+
+        // 收集所有景点
+        tripPlan.days.forEach((day, dayIndex) => {
+            day.attractions.forEach((attraction, attrIndex) => {
+                if (attraction.location && attraction.location.longitude && attraction.location.latitude) {
+                    allAttractions.push({
+                        ...attraction,
+                        dayIndex,
+                        attrIndex
+                    })
+                }
+            })
+        })
+
+        // 创建标记
+        allAttractions.forEach((attraction, index) => {
+            const marker = new AMap.Marker({
+                position: [attraction.location.longitude, attraction.location.latitude],
+                title: attraction.name,
+                label: {
+                    content: `<div style="background: #4CAF50; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${index + 1}</div>`,
+                    offset: new AMap.Pixel(0, -30)
+                }
+            })
+
+            // 创建信息窗口
+            const infoWindow = new AMap.InfoWindow({
+                content: `
+        <div style="padding: 10px;">
+          <h4 style="margin: 0 0 8px 0;">${attraction.name}</h4>
+          <p style="margin: 4px 0;"><strong>地址:</strong> ${attraction.address}</p>
+          <p style="margin: 4px 0;"><strong>游览时长:</strong> ${attraction.visit_duration}分钟</p>
+          <p style="margin: 4px 0;"><strong>描述:</strong> ${attraction.description}</p>
+          <p style="margin: 4px 0; color: #1890ff;"><strong>第${attraction.dayIndex + 1}天 景点${attraction.attrIndex + 1}</strong></p>
+        </div>
+      `,
+                offset: new AMap.Pixel(0, -30)
+            })
+
+            // 点击标记显示信息窗口
+            marker.on('click', () => {
+                infoWindow.open(map, marker.getPosition())
+            })
+
+            markers.push(marker)
+        })
+
+        // 添加标记到地图
+        map.add(markers)
+
+        // 自动调整视野以包含所有标记
+        if (allAttractions.length > 0) {
+            map.setFitView(markers)
+        }
+
+    }
+
+    useEffect(() => {
+        requestAnimationFrame(() => {
+            getAMap().then((AMap) => {
+                // 创建地图实例
+                map = new AMap.Map('amap-container', {
+                    zoom: 12,
+                    center: [116.397128, 39.916527], // 默认中心点(北京)
+                    viewMode: '3D'
+                })
+                // 添加景点标记
+                addAttractionMarkers(AMap)
+            }).catch((error) => {
+                console.error('Failed to load AMap: ', error)
+            })
+        });
+        return () => {
+            if (map) {
+                map.destroy()
+                map = null
+            }
+        }
+    }, [tripPlan])
+
+
+
     const navigate = useNavigate()
 
     const goBack = () => {
@@ -24,7 +115,7 @@ export default function Result() {
     }
 
     const scrollToSection = ({ key }: { key: string }) => {
-        activeSection.current = key
+        setActiveSection(key)
         const element = document.getElementById(key)
         if (element) {
             element.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -43,7 +134,7 @@ export default function Result() {
             <div className="content-wrapper">
                 <div className="side-nav">
                     <Affix offsetTop={80}>
-                        <Menu mode="inline" selectedKeys={[activeSection.current || 'overview']} onClick={scrollToSection} >
+                        <Menu mode="inline" selectedKeys={[activeSection || 'overview']} onClick={scrollToSection} >
                             <Menu.Item key="overview"><span>📋 行程概览</span></Menu.Item>
                             <Menu.Item key="budget">💰 预算明细</Menu.Item>
                             <Menu.Item key="map">📍 景点地图</Menu.Item>
@@ -77,7 +168,7 @@ export default function Result() {
                                     </div>
                                     <div className="info-item">
                                         <span className="info-label">💡 建议:</span>
-                                        <XMarkdown className="info-value" content={tripPlan.overall_suggestions}/>
+                                        <XMarkdown className="info-value" content={tripPlan.overall_suggestions} />
                                     </div>
                                 </div>
                             </Card>
@@ -129,7 +220,7 @@ export default function Result() {
                                 variant="borderless"
                                 className="map-card"
                             >
-                                <div id="amap-container" style={{ width: '100%', height: '400px' }}></div>
+                                <div id="amap-container" ></div>
                             </Card>
                         </div>
                     </div>

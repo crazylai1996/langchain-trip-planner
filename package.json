@@ -1,5 +1,9 @@
 {
   "dependencies": {
+    "@amap/amap-jsapi-loader": "^1.0.1",
     "react-router-dom": "^7.14.0"
+  },
+  "devDependencies": {
+    "@amap/amap-jsapi-types": "^0.0.15"
   }
 }
